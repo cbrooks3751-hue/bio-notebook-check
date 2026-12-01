@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d4ed8">
+<title>Bio Notebook Check</title>
+<style>
+  /* ---------- Colors & basics ---------- */
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --text: #1f2937; --muted: #5b6472; --line: #dfe3ea;
+    --accent: #1d4ed8; --accent-text: #ffffff; --warn: #b42318; --warn-bg: #fdecea;
+    --changed-bg: #fff6d6; --ok: #137333;
+    --u1: #1d4ed8; --u2: #4d7c0f; --u3: #c2410c; --u4: #991b1b;  /* unit colors from the outline */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111318; --card:#1b1e25; --text:#e8eaf0; --muted:#a5adbb; --line:#323743;
+      --accent:#6b9bff; --accent-text:#0b1020; --warn:#ff8a80; --warn-bg:#3a1d1b; --changed-bg:#3a3215; --ok:#7bd88f;
+      --u1:#6b9bff; --u2:#9acd5a; --u3:#ff9a5c; --u4:#ff7b7b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 0 16px 120px; }
+  h1 { font-size: 1.5rem; margin: 20px 0 4px; }
+  h2 { font-size: 1.2rem; margin: 0; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:14px 0; }
+  button, .btn { font: inherit; border-radius: 12px; border: 2px solid var(--accent); background: var(--accent);
+    color: var(--accent-text); padding: 12px 18px; min-height: 48px; cursor: pointer; font-weight: 600; }
+  button.secondary { background: transparent; color: var(--accent); }
+  button.danger { background: transparent; color: var(--warn); border-color: var(--warn); }
+  button:focus-visible, input:focus-visible + span, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* ---------- Sticky top bar ---------- */
+  .topbar { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  .topbar-inner { max-width: 760px; margin: 0 auto; padding: 8px 16px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 10px; align-items:center; }
+  .steps { display:flex; gap:4px; font-size: .8rem; }
+  .steps span { padding: 3px 8px; border-radius: 99px; border:1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .steps span.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .counter { font-size: .9rem; font-weight: 600; }
+
+  /* ---------- Unit sections ---------- */
+  .unit { border-left: 8px solid var(--uc); }
+  .unit-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .unit-tag { color: var(--uc); font-weight: 700; }
+  .item { padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-of-type { border-top: 0; }
+  .item.need { background: var(--warn-bg); border-radius: 10px; padding: 12px 8px; }
+  .item.changed { background: var(--changed-bg); border-radius: 10px; padding: 12px 8px; }
+  .item-name { display:flex; gap:10px; align-items:flex-start; margin-bottom: 8px; font-weight: 600; }
+  .num { flex: 0 0 auto; min-width: 32px; height: 32px; border-radius: 99px; background: var(--uc); color: #fff;
+    display:grid; place-items:center; font-size: .85rem; font-weight: 700; }
+  @media (prefers-color-scheme: dark) { .num { color: #111; } }
+  .note { font-size: .85rem; color: var(--muted); font-weight: 400; }
+
+  /* Segmented choice buttons built from real radio inputs (keyboard friendly) */
+  .seg { display:grid; grid-template-columns: repeat(5, 1fr); gap: 6px; border:0; padding:0; margin:0; }
+  .seg.ten { grid-template-columns: repeat(5, 1fr); }
+  .seg label { position: relative; }
+  .seg input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+  .seg span { display:block; text-align:center; padding: 10px 2px; min-height: 44px; border-radius: 10px;
+    border: 2px solid var(--line); font-weight: 600; font-size: .95rem; }
+  .seg input:checked + span { background: var(--uc, var(--accent)); border-color: var(--uc, var(--accent)); color: #fff; }
+  @media (prefers-color-scheme: dark) { .seg input:checked + span { color:#111; } }
+
+  .flag { display:flex; gap:10px; align-items:center; margin-top:8px; font-size: .95rem; cursor:pointer; min-height: 44px; }
+  .flag input { width: 24px; height: 24px; accent-color: var(--warn); }
+  .flag.on { color: var(--warn); font-weight: 700; }
+
+  .neat-key { font-size: .85rem; color: var(--muted); margin: 6px 0 10px; }
+  .bottom-bar { position: fixed; left:0; right:0; bottom:0; background: var(--card); border-top:1px solid var(--line); padding: 12px 16px; }
+  .bottom-bar .inner { max-width: 760px; margin: 0 auto; display:flex; gap:10px; justify-content:space-between; align-items:center; }
+  .msg { color: var(--warn); font-weight: 600; font-size: .95rem; }
+
+  /* ---------- Hand-off & results ---------- */
+  .handoff { text-align:center; padding: 40px 16px; }
+  .handoff .big { font-size: 3.5rem; }
+  .score { font-size: 3.2rem; font-weight: 800; line-height: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .ded li { margin: 6px 0; }
+  .ded .pts { font-weight: 700; color: var(--warn); }
+  input[type=text], input[type=password] { font: inherit; padding: 12px; border-radius: 10px; border: 2px solid var(--line);
+    background: var(--bg); color: var(--text); width: 100%; max-width: 320px; min-height: 48px; }
+
+  @media print {
+    .topbar, .bottom-bar, .no-print { display: none !important; }
+    body { background: #fff; color: #000; font-size: 12pt; }
+    .card { border: 1px solid #999; break-inside: avoid; }
+    main { padding-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner">
+  <div class="steps" id="steps" aria-label="Progress"></div>
+  <div class="counter" id="counter" aria-live="polite"></div>
+</div></header>
+<main id="app"></main>
+<div class="bottom-bar" id="bottom" hidden><div class="inner">
+  <span class="msg" id="msg" role="alert"></span>
+  <button id="nextBtn" type="button">Next</button>
+</div></div>
+
+<script>
+/* =====================================================================
+   SETTINGS: edit these to change the outline or teacher code.
+   ===================================================================== */
+
+// Teacher code is stored as a scrambled "fingerprint", not as plain text.
+// Default code: bio2026. To change it, ask Claude for a new fingerprint.
+const TEACHER_CODE_FINGERPRINT = "17tjasn";
+
+// 2026 Biology Notebook — 1st Semester outline (colors match the outline doc).
+const UNITS = [
+  { name: "Unit 1", title: "Nature of Science", color: "Blue", css: "--u1", items: [
+    "Guided Notes - What makes life work?", "Lab Safety Contract", "QQ#1 Theory, Law, Char. Living Things",
+    "Cornell Notes (protocol sheet)", "Cornell Notes Ch 1.1 Scientific Method", "Cornell Notes Ch 1.2 The Experiment (yours)",
+    "Cornell Notes Ch 1.2 The Experiment (mine)", "QQ#2 - The Experiment", "Observation Hunt",
+    "POGIL - ID Experimental Variables", "QQ#3 Observations vs Inferences", "Practice: Identifying Variables",
+    "Polar Bear Investigation WS", "Experimental Design - Notes", "Moldy Bread Lab Design Day 0",
+    "QQ#4 - Identifying Variables", "Moldy Bread Lab Setup + Day 1 Observation", "Graphing Notes & Practice from Video",
+    "Investigating Homeostasis & Exercise Lab", "Moldy Bread Lab Observations #3", "Lab Presentation/Report Rubric",
+    "QQ#5 Graphing", "Moldy Bread Lab Observations #4 & #5", "Moldy Bread Lab Data/CER/PLE",
+    "Data Nugget: Window into Trees", "Sketches - Hidden Life in a Pond", "Microscope Intro. & Practice (includes sketches)",
+    "Daphnia Pre-Lab, Background Info. & Drug Research", "Daphnia Lab Proposal + Data Table",
+    "Daphnia Lab Day 3 - Results, CER, Post Lab Eval.", "Study Guide: Unit 1 Nature of Science" ]},
+  { name: "Unit 2", title: "Matter, Water & Macromolecules", color: "Green", css: "--u2", items: [
+    "Guided Notes: Chemistry of Life", "POGIL: Properties of Water", "Properties of Water Lab",
+    "QQ#6 - Properties of Water", "Bioethics Notes: Questions + Case Studies", "QQ#7 - Macromolecules",
+    "Guided Notes: Chemical Reactions & Enzymes", "Notes: Exergonic vs Endergonic Graphs", "Enzyme Review Activity WS",
+    "Building Organic Molecules", "SG: Unit 2 Matter, Water & Macromolecules" ]},
+  { name: "Unit 3", title: "Cells & Transport", color: "Orange", css: "--u3", items: [
+    "Cell Structure and Function Guided Notes", "Cell S/F Concept Map & Diagrams", "QQ#8 Cell Structure & Function",
+    "Cell Transport: Guided Notes", "Sucrose Potato Lab", "Amoeba Sisters RECAP Cell Transport",
+    "QQ#9 - Diffusion & Cell Transport", "SG: Cell Membranes & Transport" ]},
+  { name: "Unit 4", title: "DNA", color: "Red", css: "--u4", items: [
+    "Notes: DNA Structure & Function, Replication", "Journey into DNA Activity", "Amoeba Sisters RECAP DNA Replication",
+    "School Pond Investigation - Notebook", "SG: 1st Semester Exam" ]},
+];
+
+const POINTS = { completion: 60, organization: 30, neatness: 10 };
+const PCTS = [0, 25, 50, 75, 100];
+
+/* ---------- Build a flat list of items with their number (1–55) ---------- */
+const ITEMS = [];
+UNITS.forEach((u, ui) => u.items.forEach(name => ITEMS.push({ id: ITEMS.length + 1, name, unit: ui })));
+const PER_ITEM = POINTS.completion / ITEMS.length;
+
+/* ---------- Saved state (only on this device, wiped by "Next student") ---------- */
+const SAVE_KEY = "bio-notebook-check-v1";
+function blankState() {
+  return { step: "start", student: { done: {}, neat: {} }, peer: { neat: {} },
+           teacher: { done: {}, neat: {}, misplaced: {} }, name: "" };
+}
+let state = load();
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.step) return s; } catch (e) {}
+  return blankState();
+}
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {} }
+function wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = blankState(); }
+
+/* ---------- Small helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = n => (Math.round(n * 10) / 10).toString();
+function fingerprint(s) { let x = 5381; s = s.toLowerCase().trim();
+  for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0; return x.toString(36); }
+// The teacher's completion value wins; otherwise use what the student marked.
+const finalDone = id => state.teacher.done[id] ?? state.student.done[id] ?? 0;
+
+/* ---------- Reusable UI pieces ---------- */
+function pctChoices(path, value, label) {
+  return `<fieldset class="seg"><legend class="sr-only">${esc(label)}: percent complete</legend>` +
+    PCTS.map(p => `<label><input type="radio" name="${path}" value="${p}" data-path="${path}" ${value === p ? "checked" : ""}>
+      <span>${p}%</span></label>`).join("") + `</fieldset>`;
+}
+function neatChoices(path, value, label) {
+  let h = `<fieldset class="seg ten"><legend class="sr-only">${esc(label)}: neatness 1 to 10</legend>`;
+  for (let n = 1; n <= 10; n++) h += `<label><input type="radio" name="${path}" value="${n}" data-path="${path}" ${value === n ? "checked" : ""}>
+    <span>${n}</span></label>`;
+  return h + `</fieldset>`;
+}
+const NEAT_KEY = `<p class="neat-key"><b>9–10</b> neat &amp; fully legible · <b>6–8</b> mostly legible ·
+  <b>3–5</b> takes effort to read · <b>1–2</b> largely illegible</p>`;
+function unitOpen(u) {
+  return `<section class="card unit" style="--uc: var(${u.css})">
+    <div class="unit-head"><h2><span class="unit-tag">${u.name} · ${u.color}</span> ${esc(u.title)}</h2>
+    <span class="muted">Items ${ITEMS.find(i => UNITS[i.unit] === u).id}–${ITEMS.filter(i => UNITS[i.unit] === u).pop().id}</span></div>`;
+}
+
+/* ---------- Screens ---------- */
+const STEP_LABELS = [["student", "1 Student"], ["peer", "2 Peer"], ["teacher", "3 Teacher"], ["results", "4 Results"]];
+
+function render() {
+  const s = state.step;
+  const active = s.startsWith("handoffPeer") ? "student" : (s === "handoffTeacher" || s === "teacherLogin") ? "peer" : s;
+  $("#steps").innerHTML = STEP_LABELS.map(([k, l]) => `<span class="${k === active ? "on" : ""}">${l}</span>`).join("");
+  $("#msg").textContent = "";
+  const screens = { start, student, handoffPeer, peer, handoffTeacher, teacherLogin, teacher, results };
+  $("#app").innerHTML = screens[s]();
+  updateCounter();
+  window.scrollTo(0, 0);
+}
+
+function setBottom(label, show = true) {
+  $("#bottom").hidden = !show; $("#nextBtn").textContent = label || "";
+}
+
+function start() {
+  setBottom("", false);
+  return `<h1>📒 Biology Notebook Check</h1>
+  <p class="muted">1st Semester · 2026 outline · 55 items in 4 units</p>
+  <div class="card">
+    <h2>How it works</h2>
+    <ol>
+      <li><b>You (student):</b> mark how complete each assignment is and rate your own neatness.</li>
+      <li><b>A peer:</b> rates your notebook's neatness.</li>
+      <li><b>Your teacher:</b> checks your marks, notes anything out of place, and rates neatness.</li>
+      <li>You get a grade out of 100 with an explanation of every deduction.</li>
+    </ol>
+    <table aria-label="Point breakdown"><tr><th>Category</th><th class="n">Points</th></tr>
+      <tr><td>Completion (each item × % done)</td><td class="n">60</td></tr>
+      <tr><td>Organization (items in the right unit &amp; order)</td><td class="n">30</td></tr>
+      <tr><td>Neatness (average of self, peer, teacher)</td><td class="n">10</td></tr></table>
+  </div>
+  <button type="button" data-go="student">Start my notebook check</button>
+  <p class="muted" style="margin-top:16px">Nothing you enter leaves this device.</p>`;
+}
+
+function student() {
+  setBottom("Done → hand to a peer");
+  let h = `<h1>Step 1: Student check</h1>
+    <p>Open your notebook and go page by page. For each assignment, tap how much of it you completed.
+    Then rate the neatness of each unit.</p>`;
+  UNITS.forEach((u, ui) => {
+    h += unitOpen(u);
+    ITEMS.filter(i => i.unit === ui).forEach(it => {
+      h += `<div class="item" id="item-${it.id}"><div class="item-name"><span class="num">${it.id}</span><span>${esc(it.name)}</span></div>
+        ${pctChoices(`student.done.${it.id}`, state.student.done[it.id], it.name)}</div>`;
+    });
+    h += `<div class="item" id="neat-student-${ui}"><div class="item-name">✍️ My neatness rating for ${u.name}</div>
+      ${NEAT_KEY}${neatChoices(`student.neat.${ui}`, state.student.neat[ui], u.name)}</div></section>`;
+  });
+  return h;
+}
+
+function handoffPeer() {
+  setBottom("", false);
+  return `<div class="card handoff"><div class="big">🤝</div>
+    <h1>Hand this device to your peer reviewer</h1>
+    <p class="muted">Your answers are locked in.</p>
+    <button type="button" data-go="peer">I'm the peer, let's go</button></div>`;
+}
+
+function peer() {
+  setBottom("Done → hand to the teacher");
+  let h = `<h1>Step 2: Peer neatness review</h1>
+    <p>Flip through each unit of your classmate's notebook (look for the color on the outline).
+    Rate how neat and readable each unit is. Be honest and kind.</p>`;
+  UNITS.forEach((u, ui) => {
+    h += unitOpen(u) + `<div class="item" id="neat-peer-${ui}">${NEAT_KEY}
+      ${neatChoices(`peer.neat.${ui}`, state.peer.neat[ui], u.name)}</div></section>`;
+  });
+  return h;
+}
+
+function handoffTeacher() {
+  setBottom("", false);
+  return `<div class="card handoff"><div class="big">🧑‍🏫</div>
+    <h1>Bring this device and notebook to your teacher</h1>
+    <p class="muted">Peer ratings are locked in.</p>
+    <button type="button" data-go="teacherLogin">Teacher: continue</button></div>`;
+}
+
+function teacherLogin() {
+  setBottom("", false);
+  return `<div class="card handoff"><div class="big">🔒</div><h1>Teacher code</h1>
+    <form id="loginForm"><label for="code" class="sr-only">Teacher code</label>
+    <p><input type="password" id="code" autocomplete="off" placeholder="Enter teacher code"></p>
+    <p class="msg" id="loginMsg" role="alert"></p>
+    <button type="submit">Unlock teacher review</button></form></div>`;
+}
+
+function teacher() {
+  setBottom("See final grade");
+  let h = `<h1>Step 3: Teacher review</h1>
+    <p>The student's marks are filled in. Change any that don't match the notebook (changes turn yellow).
+    Check <b>Out of place</b> for any item that's in the wrong unit or order.</p>`;
+  UNITS.forEach((u, ui) => {
+    h += unitOpen(u);
+    ITEMS.filter(i => i.unit === ui).forEach(it => {
+      const sv = state.student.done[it.id], tv = finalDone(it.id), mis = !!state.teacher.misplaced[it.id];
+      h += `<div class="item ${tv !== sv ? "changed" : ""}" id="item-${it.id}">
+        <div class="item-name"><span class="num">${it.id}</span><span>${esc(it.name)}
+        <br><span class="note">Student marked: ${sv ?? "–"}%</span></span></div>
+        ${pctChoices(`teacher.done.${it.id}`, tv, it.name)}
+        <label class="flag ${mis ? "on" : ""}"><input type="checkbox" data-path="teacher.misplaced.${it.id}" ${mis ? "checked" : ""}>
+        Out of place (wrong unit or order)</label></div>`;
+    });
+    h += `<div class="item" id="neat-teacher-${ui}"><div class="item-name">Teacher neatness rating for ${u.name}</div>
+      <p class="note">Student gave ${state.student.neat[ui]} · Peer gave ${state.peer.neat[ui]}</p>
+      ${NEAT_KEY}${neatChoices(`teacher.neat.${ui}`, state.teacher.neat[ui], u.name)}</div></section>`;
+  });
+  return h;
+}
+
+/* ---------- Grading ---------- */
+function grade() {
+  const lines = { completion: [], organization: [], neatness: [] };
+  // Completion: each item is worth 60/55 points × % done.
+  let comp = 0;
+  ITEMS.forEach(it => {
+    const p = finalDone(it.id); comp += PER_ITEM * p / 100;
+    if (p < 100) {
+      const sv = state.student.done[it.id];
+      const why = p === 0 ? "missing (0%)" : `${p}% complete`;
+      const changed = sv !== p ? ` (you marked ${sv}%, teacher marked ${p}%)` : "";
+      lines.completion.push({ pts: PER_ITEM * (100 - p) / 100, text: `#${it.id} ${it.name}: ${why}${changed}` });
+    }
+  });
+  // Organization: −2 each for the first 5 misplaced items, −1 each after that.
+  const mis = ITEMS.filter(it => state.teacher.misplaced[it.id]);
+  mis.forEach((it, k) => lines.organization.push({ pts: k < 5 ? 2 : 1,
+    text: `#${it.id} ${it.name} is out of place. It belongs in ${UNITS[it.unit].name} (${UNITS[it.unit].color}) as item #${it.id}.` }));
+  const orgLost = Math.min(5, mis.length) * 2 + Math.max(0, mis.length - 5);
+  const org = Math.max(0, POINTS.organization - orgLost);
+  // Neatness: average of all 12 ratings = points out of 10.
+  const who = { You: state.student.neat, Peer: state.peer.neat, Teacher: state.teacher.neat };
+  const all = [], unitAvg = [];
+  UNITS.forEach((u, ui) => { const r = [who.You[ui], who.Peer[ui], who.Teacher[ui]]; all.push(...r);
+    unitAvg.push(r.reduce((a, b) => a + b, 0) / 3); });
+  const neat = all.reduce((a, b) => a + b, 0) / all.length;
+  if (neat < 10) {
+    const avgBy = k => Object.values(who[k]).reduce((a, b) => a + b, 0) / UNITS.length;
+    lines.neatness.push({ pts: 10 - neat, text: `Average neatness rating ${fmt(neat)}/10 (you ${fmt(avgBy("You"))}, peer ${fmt(avgBy("Peer"))}, teacher ${fmt(avgBy("Teacher"))}).` });
+    const low = unitAvg.indexOf(Math.min(...unitAvg));
+    if (unitAvg[low] < 10) lines.neatness.push({ pts: null, text: `Lowest-rated unit: ${UNITS[low].name} (${UNITS[low].color}) at ${fmt(unitAvg[low])}/10. Start there to improve.` });
+  }
+  const total = comp + org + neat;
+  return { comp, org, neat, total, mis, unitAvg, lines };
+}
+const letter = t => t >= 90 ? "A" : t >= 80 ? "B" : t >= 70 ? "C" : t >= 60 ? "D" : "F";
+
+function results() {
+  setBottom("", false);
+  const g = grade();
+  const rounded = Math.round(g.total);
+  const dedList = (arr, empty) => arr.length ? `<ul class="ded">` + arr.map(l =>
+    `<li>${l.pts != null ? `<span class="pts">−${fmt(l.pts)}</span> ` : ""}${esc(l.text)}</li>`).join("") + `</ul>` : `<p class="muted">${empty}</p>`;
+  const unitRows = UNITS.map((u, ui) => {
+    const its = ITEMS.filter(i => i.unit === ui);
+    const pct = its.reduce((a, i) => a + finalDone(i.id), 0) / its.length;
+    const m = g.mis.filter(i => i.unit === ui).length;
+    return `<tr><td><b style="color:var(${u.css})">${u.name}</b> ${u.color}</td><td class="n">${fmt(pct)}%</td><td class="n">${m}</td><td class="n">${fmt(g.unitAvg[ui])}</td></tr>`;
+  }).join("");
+  return `<h1>Notebook check results</h1>
+  <div class="card">
+    <label for="sname"><b>Student name</b> <span class="muted">(for the printout only, not saved)</span></label>
+    <p><input type="text" id="sname" autocomplete="off" value=""></p>
+    <p class="muted">${new Date().toLocaleDateString()} · Biology 1st Semester Notebook</p>
+    <div class="row" style="justify-content:space-between">
+      <div><div class="score">${rounded}<span style="font-size:1.4rem">/100</span></div>
+      <div class="muted">Exact: ${fmt(g.total)} · Letter: ${letter(rounded)}</div></div>
+    </div>
+    <table style="margin-top:12px"><tr><th>Category</th><th class="n">Earned</th><th class="n">Out of</th></tr>
+      <tr><td>Completion</td><td class="n">${fmt(g.comp)}</td><td class="n">60</td></tr>
+      <tr><td>Organization</td><td class="n">${fmt(g.org)}</td><td class="n">30</td></tr>
+      <tr><td>Neatness</td><td class="n">${fmt(g.neat)}</td><td class="n">10</td></tr></table>
+  </div>
+  <div class="card"><h2>By unit</h2>
+    <table><tr><th>Unit</th><th class="n">Done</th><th class="n">Misplaced</th><th class="n">Neat</th></tr>${unitRows}</table></div>
+  <div class="card"><h2>Why points were taken off</h2>
+    <h3>Completion (−${fmt(60 - g.comp)})</h3>${dedList(g.lines.completion, "Every item is 100% complete. 🎉")}
+    <h3>Organization (−${fmt(30 - g.org)})</h3>${dedList(g.lines.organization, "Every item is in the right unit and order. 🎉")}
+    <h3>Neatness (−${fmt(10 - g.neat)})</h3>${dedList(g.lines.neatness, "Perfect neatness scores. 🎉")}
+  </div>
+  <div class="row no-print">
+    <button type="button" onclick="window.print()">🖨️ Print / Save PDF</button>
+    <button type="button" class="secondary" data-go="teacher">← Back to teacher review</button>
+    <button type="button" class="danger" id="nextStudent">Next student (clears everything)</button>
+  </div>`;
+}
+
+/* ---------- Counter in the top bar ---------- */
+function updateCounter() {
+  const s = state.step; let t = "";
+  if (s === "student") t = `${Object.keys(state.student.done).length}/${ITEMS.length} items · ${Object.keys(state.student.neat).length}/4 ratings`;
+  if (s === "peer") t = `${Object.keys(state.peer.neat).length}/4 ratings`;
+  if (s === "teacher") { const c = ITEMS.filter(i => finalDone(i.id) !== state.student.done[i.id]).length;
+    t = `${c} changed · ${Object.keys(state.teacher.misplaced).length} out of place · ${Object.keys(state.teacher.neat).length}/4 ratings`; }
+  $("#counter").textContent = t;
+}
+
+/* ---------- Checking that a step is finished ---------- */
+function missing() {
+  const s = state.step, out = [];
+  if (s === "student") {
+    ITEMS.forEach(i => { if (state.student.done[i.id] == null) out.push(`item-${i.id}`); });
+    UNITS.forEach((u, ui) => { if (state.student.neat[ui] == null) out.push(`neat-student-${ui}`); });
+  }
+  if (s === "peer") UNITS.forEach((u, ui) => { if (state.peer.neat[ui] == null) out.push(`neat-peer-${ui}`); });
+  if (s === "teacher") UNITS.forEach((u, ui) => { if (state.teacher.neat[ui] == null) out.push(`neat-teacher-${ui}`); });
+  return out;
+}
+const NEXT = { student: "handoffPeer", peer: "handoffTeacher", teacher: "results" };
+
+/* ---------- Events ---------- */
+document.addEventListener("change", e => {
+  const el = e.target, path = el.dataset.path; if (!path) return;
+  const [who, field, key] = path.split(".");
+  if (el.type === "checkbox") {           // "Out of place" flag
+    if (el.checked) state[who][field][key] = true; else delete state[who][field][key];
+    el.closest(".flag").classList.toggle("on", el.checked);
+  } else {                                // a percent or neatness choice
+    state[who][field][key] = Number(el.value);
+    const row = el.closest(".item"); row.classList.remove("need");
+    if (who === "teacher" && field === "done") row.classList.toggle("changed", Number(el.value) !== state.student.done[key]);
+  }
+  save(); updateCounter();
+});
+
+document.addEventListener("click", e => {
+  const go = e.target.closest("[data-go]");
+  if (go) { state.step = go.dataset.go; save(); render(); return; }
+  if (e.target.id === "nextStudent" && confirm("Clear this notebook check and start fresh for the next student?")) { wipe(); render(); }
+});
+
+$("#nextBtn").addEventListener("click", () => {
+  const need = missing();
+  document.querySelectorAll(".need").forEach(n => n.classList.remove("need"));
+  if (need.length) {
+    need.forEach(id => document.getElementById(id)?.classList.add("need"));
+    $("#msg").textContent = `${need.length} still need an answer (highlighted).`;
+    document.getElementById(need[0]).scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const label = { student: "Lock your answers and hand to a peer? You can't change them after this.",
+                  peer: "Lock your ratings and hand to the teacher?", teacher: null }[state.step];
+  if (label && !confirm(label)) return;
+  state.step = NEXT[state.step]; save(); render();
+});
+
+document.addEventListener("submit", e => {
+  if (e.target.id !== "loginForm") return;
+  e.preventDefault();
+  if (fingerprint($("#code").value) === TEACHER_CODE_FINGERPRINT) { state.step = "teacher"; save(); render(); }
+  else { $("#loginMsg").textContent = "That code isn't right."; $("#code").select(); }
+});
+
+render();
+</script>
+</body>
+</html>
