@@ -56,6 +56,9 @@
     display:grid; place-items:center; font-size: .85rem; font-weight: 700; }
   @media (prefers-color-scheme: dark) { .num { color: #111; } }
   .note { font-size: .85rem; color: var(--muted); font-weight: 400; }
+  .badge { display:inline-block; margin:4px 4px 0 0; padding:2px 8px; border-radius:99px; border:1px solid var(--line); font-size:.8rem; font-weight:600; }
+  .badge.diff { background: var(--changed-bg); border-color: #c9a227; }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
 
   /* Segmented choice buttons built from real radio inputs (keyboard friendly) */
   .seg { display:grid; grid-template-columns: repeat(5, 1fr); gap: 6px; border:0; padding:0; margin:0; }
@@ -195,17 +198,18 @@ const NEAT_KEY = `<p class="neat-key"><b>9–10</b> neat &amp; fully legible · 
 // One assignment row for the peer or teacher review: % complete + "Out of place" box.
 // Rows turn yellow when the reviewer's mark differs from the student's.
 function reviewItem(who, it) {
-  const sv = state.student.done[it.id];
-  const val = who === "peer" ? peerDone(it.id) : finalDone(it.id);
+  const sv = state.student.done[it.id], pv = peerDone(it.id);
+  const val = who === "peer" ? pv : finalDone(it.id);
   const mis = !!state[who].misplaced[it.id];
-  let note = `Student marked: ${sv ?? "–"}%`;
+  // Badges show the self-evaluation (and, for the teacher, the peer evaluation).
+  let badges = `<span class="badge">Self: ${sv ?? "–"}%</span>`;
   if (who === "teacher") {
-    note += ` · Peer marked: ${peerDone(it.id) ?? "–"}%`;
-    if (state.peer.misplaced[it.id]) note += ` · Peer flagged out of place`;
+    badges += `<span class="badge ${pv !== sv ? "diff" : ""}">Peer: ${pv ?? "–"}%</span>`;
+    if (state.peer.misplaced[it.id]) badges += `<span class="badge warn">Peer: out of place</span>`;
   }
   return `<div class="item ${val !== sv ? "changed" : ""}" id="item-${it.id}">
     <div class="item-name"><span class="num">${it.id}</span><span>${esc(it.name)}
-    <br><span class="note">${note}</span></span></div>
+    <br>${badges}</span></div>
     ${pctChoices(`${who}.done.${it.id}`, val, it.name)}
     <label class="flag ${mis ? "on" : ""}"><input type="checkbox" data-path="${who}.misplaced.${it.id}" ${mis ? "checked" : ""}>
     Out of place (wrong unit or order)</label></div>`;
@@ -313,16 +317,37 @@ function teacherLogin() {
     <button type="submit">Unlock teacher review</button></form></div>`;
 }
 
+// A side-by-side summary of the self-evaluation and peer evaluation, shown at the top of the teacher review.
+function teacherSummary() {
+  const avg = (ids, f) => ids.reduce((a, id) => a + (f(id) ?? 0), 0) / ids.length;
+  const rows = UNITS.map((u, ui) => {
+    const ids = ITEMS.filter(i => i.unit === ui).map(i => i.id);
+    const flags = ids.filter(id => state.peer.misplaced[id]).length;
+    return `<tr><td class="n" style="text-align:left"><b style="color:var(${u.css})">${u.name}</b></td>
+      <td class="n">${Math.round(avg(ids, id => state.student.done[id]))}% / ${Math.round(avg(ids, peerDone))}%</td>
+      <td class="n">${flags}</td><td class="n">${state.student.neat[ui]} / ${state.peer.neat[ui]}</td></tr>`;
+  }).join("");
+  const diffs = ITEMS.filter(i => peerDone(i.id) !== state.student.done[i.id]);
+  const flagged = ITEMS.filter(i => state.peer.misplaced[i.id]);
+  const list = (arr, extra) => arr.length
+    ? `<ul class="ded">${arr.map(i => `<li>#${i.id} ${esc(i.name)}${extra(i)}</li>`).join("")}</ul>` : `<p class="muted">None</p>`;
+  return `<div class="card"><h2>Self vs. peer evaluation</h2>
+    <table style="font-size:.85rem"><tr><th>Unit</th><th class="n">Done<br>self / peer</th><th class="n">Peer<br>flags</th><th class="n">Neat<br>self / peer</th></tr>${rows}</table>
+    <h3>Peer changed completion (${diffs.length})</h3>${list(diffs, i => `: self ${state.student.done[i.id]}% → peer ${peerDone(i.id)}%`)}
+    <h3>Peer flagged out of place (${flagged.length})</h3>${list(flagged, () => "")}
+  </div>`;
+}
+
 function teacher() {
   setBottom("See final grade");
   let h = `<h1>Step 3: Teacher review</h1>
     <p>The peer's marks and out-of-place flags are filled in. Yellow rows differ from what the student marked.
-    Change anything that doesn't match the notebook. Your marks are final.</p>`;
+    Change anything that doesn't match the notebook. Your marks are final.</p>` + teacherSummary();
   UNITS.forEach((u, ui) => {
     h += unitOpen(u);
     ITEMS.filter(i => i.unit === ui).forEach(it => { h += reviewItem("teacher", it); });
     h += `<div class="item" id="neat-teacher-${ui}"><div class="item-name">Teacher neatness rating for ${u.name}</div>
-      <p class="note">Student gave ${state.student.neat[ui]} · Peer gave ${state.peer.neat[ui]}</p>
+      <p><span class="badge">Self: ${state.student.neat[ui]}</span><span class="badge">Peer: ${state.peer.neat[ui]}</span></p>
       ${NEAT_KEY}${neatChoices(`teacher.neat.${ui}`, state.teacher.neat[ui], u.name)}</div></section>`;
   });
   return h;
